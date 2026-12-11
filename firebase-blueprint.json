@@ -1,0 +1,346 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator role marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public operational profile for an authenticated workspace user (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["employee", "admin"] },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "role", "enabled", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for a workspace user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Company configuration, invoice sequence, thresholds, and SKU mappings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "stateCode": { "type": "string", "maxLength": 10 },
+        "invoiceSequence": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "bankIfsc": { "type": "string", "maxLength": 32 },
+        "bankAccountNo": { "type": "string", "maxLength": 40 },
+        "bankAccountHolder": { "type": "string", "maxLength": 120 },
+        "supplierMappings": { "type": "array" },
+        "wattMappings": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "gstin", "invoiceSequence", "lowStockThreshold", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory catalog SKU item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skuId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "gstRate": { "type": "number" },
+        "hsnCode": { "type": "string", "maxLength": 24 },
+        "watts": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "skuId", "name", "category", "price", "costPrice", "stock", "gstRate", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Sales invoice / bill synthesis document.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "serialNumber": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerAddress": { "type": "string", "maxLength": 400 },
+        "customerGstin": { "type": "string", "maxLength": 32 },
+        "customerState": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "cgst": { "type": "number" },
+        "sgst": { "type": "number" },
+        "igst": { "type": "number" },
+        "totalTax": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Completed", "Cancelled", "Shipped"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "natureOfSale": { "type": "string", "enum": ["In-house", "Online"] },
+        "platform": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderKey", "serialNumber", "customerName", "date", "items", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "GstRecord": {
+      "title": "GstRecord",
+      "description": "Individual Amazon MTR B2B or B2C GST invoice / credit note line record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordKey": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "segment": { "type": "string", "enum": ["B2B", "B2C"] },
+        "sellerGstin": { "type": "string", "maxLength": 32 },
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "invoiceDate": { "type": "string", "maxLength": 40 },
+        "orderDate": { "type": "string", "maxLength": 40 },
+        "shipmentDate": { "type": "string", "maxLength": 40 },
+        "dateKey": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 10 },
+        "transactionType": { "type": "string", "enum": ["Shipment", "Refund", "Cancel", "FreeReplacement"] },
+        "orderId": { "type": "string", "maxLength": 80 },
+        "shipmentId": { "type": "string", "maxLength": 80 },
+        "shipmentItemId": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "itemDescription": { "type": "string", "maxLength": 500 },
+        "productLabel": { "type": "string", "maxLength": 160 },
+        "asin": { "type": "string", "maxLength": 40 },
+        "hsnSac": { "type": "string", "maxLength": 24 },
+        "sku": { "type": "string", "maxLength": 80 },
+        "shipToCity": { "type": "string", "maxLength": 100 },
+        "shipToState": { "type": "string", "maxLength": 100 },
+        "shipToPostalCode": { "type": "string", "maxLength": 24 },
+        "invoiceAmount": { "type": "number" },
+        "taxExclusiveGross": { "type": "number" },
+        "totalTaxAmount": { "type": "number" },
+        "cgstTax": { "type": "number" },
+        "sgstTax": { "type": "number" },
+        "igstTax": { "type": "number" },
+        "utgstTax": { "type": "number" },
+        "warehouseId": { "type": "string", "maxLength": 40 },
+        "fulfillmentChannel": { "type": "string", "maxLength": 40 },
+        "paymentMethodCode": { "type": "string", "maxLength": 40 },
+        "billToCity": { "type": "string", "maxLength": 100 },
+        "billToState": { "type": "string", "maxLength": 100 },
+        "billToPostalCode": { "type": "string", "maxLength": 24 },
+        "customerBillToGstid": { "type": "string", "maxLength": 32 },
+        "customerShipToGstid": { "type": "string", "maxLength": 32 },
+        "buyerName": { "type": "string", "maxLength": 200 },
+        "creditNoteNo": { "type": "string", "maxLength": 80 },
+        "creditNoteDate": { "type": "string", "maxLength": 40 },
+        "sourceFileName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "recordKey", "segment", "transactionType", "quantity", "productLabel", "shipToState", "invoiceAmount", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Supplier purchase order or pending stock review record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poKey": { "type": "string", "maxLength": 80 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 80 },
+        "natureOfPurchase": { "type": "string", "enum": ["Stock", "Other"] },
+        "invoiceRef": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "currency": { "type": "string", "enum": ["USD", "CNY", "INR"] },
+        "exchangeRate": { "type": "number" },
+        "extraFee": { "type": "number" },
+        "extraFeeRemarks": { "type": "string", "maxLength": 200 },
+        "depositAmount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "totalForeignAmount": { "type": "number" },
+        "investmentInr": { "type": "number" },
+        "totalQuantity": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Logged", "Confirmed"] },
+        "isPendingReview": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "poKey", "supplierName", "natureOfPurchase", "date", "items", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business operational expense record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 400 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "category", "amount", "staffName", "createdAt", "updatedAt"]
+    },
+    "StockLog": {
+      "title": "StockLog",
+      "description": "Inventory movement audit trail entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "change": { "type": "number" },
+        "type": { "type": "string", "enum": ["Purchase", "Sale", "Manual Adjustment", "Rollback"] },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "referenceId": { "type": "string", "maxLength": 120 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productId", "productName", "change", "type", "timestamp", "createdAt", "updatedAt"]
+    },
+    "AmazonInventoryItem": {
+      "title": "AmazonInventoryItem",
+      "description": "Amazon FBA warehouse stock snapshot per SKU.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "fbaStock": { "type": "number" },
+        "lastSync": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productId", "productName", "fbaStock", "lastSync", "createdAt", "updatedAt"]
+    },
+    "AmazonShipment": {
+      "title": "AmazonShipment",
+      "description": "Inbound stock shipment sent to Amazon FBA.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "quantity": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "In Transit", "Received", "Cancelled"] },
+        "referenceId": { "type": "string", "maxLength": 120 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "productId", "productName", "quantity", "status", "referenceId", "createdAt", "updatedAt"]
+    },
+    "AmazonSale": {
+      "title": "AmazonSale",
+      "description": "Amazon FBA sale & settlement profit record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "quantity": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "gstRate": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "fbaFee": { "type": "number" },
+        "profit": { "type": "number" },
+        "settlementId": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Sold", "Settled", "Refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "productId", "productName", "quantity", "sellingPrice", "profit", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role grants verified by Firestore rules."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated workspace user role & enabled state."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner/admin isolated PII such as email and phone."
+    },
+    "/workspace_state/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfig" },
+      "description": "Company configuration, invoice sequence, thresholds, and SKU mappings."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Tevolta product catalog and warehouse stock levels."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Sales invoices & bill synthesis records."
+    },
+    "/gst_records/{recordId}": {
+      "schema": { "$ref": "#/entities/GstRecord" },
+      "description": "Uploaded Amazon MTR B2B and B2C GST records."
+    },
+    "/purchase_orders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Supplier purchase orders and pending stock reviews."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Company expense tracker records."
+    },
+    "/stock_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLog" },
+      "description": "Stock movement audit logs."
+    },
+    "/amazon_inventory/{productId}": {
+      "schema": { "$ref": "#/entities/AmazonInventoryItem" },
+      "description": "Amazon FBA warehouse inventory levels."
+    },
+    "/amazon_shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/AmazonShipment" },
+      "description": "Amazon FBA inbound shipments."
+    },
+    "/amazon_sales/{saleId}": {
+      "schema": { "$ref": "#/entities/AmazonSale" },
+      "description": "Amazon FBA sales and settlement records."
+    }
+  }
+}

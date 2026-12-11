@@ -28,3 +28,9 @@ dist-ssr
 
 # Migration History
 migrated_prompt_history/
+
+# Environment & Customer Sample CSVs
+.env
+.env.local
+.env.*.local
+public/assets/aistudio/

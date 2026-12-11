@@ -1,6 +1,9 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { User as FirebaseUser } from 'firebase/auth';
 import { Product, Order, User, CompanyConfig, SupplierMapping, WattMapping } from '../types';
+import { QuotaStats } from '../services/firebaseQuotaTracker';
+import FirebaseCloudMonitor from './FirebaseCloudMonitor';
 
 interface SettingsProps {
   products: Product[];
@@ -23,26 +26,40 @@ interface SettingsProps {
   version?: string;
   onExportData?: () => void;
   onImportData?: (file: File) => void;
+  firebaseUser?: FirebaseUser | null;
+  authReady?: boolean;
+  isCloudSyncing?: boolean;
+  quotaStats?: QuotaStats;
+  onQuotaStatsChange?: (stats: QuotaStats) => void;
+  onSignInGoogle?: () => Promise<void>;
+  onSignOutGoogle?: () => Promise<void>;
+  onRefreshFromCloud?: () => Promise<void>;
+  onPushLocalToCloud?: () => Promise<void>;
+  collectionCounts?: { name: string; collectionPath: string; count: number; approxBytesPerDoc: number }[];
 }
 
 const Settings: React.FC<SettingsProps> = ({ 
-  products, 
-  orders, 
   supplierMappings,
   onUpdateMappings,
   wattMappings,
   onUpdateWattMappings,
-  syncStatus, 
-  onOpenFile, 
-  onReconnect,
   isAdmin = false,
   lowStockThreshold,
   onUpdateThreshold,
   companyConfig,
   onUpdateCompanyConfig,
-  version,
   onExportData,
-  onImportData
+  onImportData,
+  firebaseUser = null,
+  authReady = true,
+  isCloudSyncing = false,
+  quotaStats,
+  onQuotaStatsChange,
+  onSignInGoogle,
+  onSignOutGoogle,
+  onRefreshFromCloud,
+  onPushLocalToCloud,
+  collectionCounts = []
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editingConfig, setEditingConfig] = useState<CompanyConfig>(companyConfig);
@@ -71,48 +88,25 @@ const Settings: React.FC<SettingsProps> = ({
     }
   };
 
-  const isLocal = syncStatus === 'testing';
-
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500">
+    <div className="max-w-5xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500">
       
-      {/* Cloud & Data Control */}
-      <div className={`p-8 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden transition-all duration-700 ${isLocal ? 'bg-gradient-to-br from-indigo-600 to-blue-800' : 'bg-[#050a30]'}`}>
-        <div className="relative z-10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex items-center gap-5">
-              <div className="w-16 h-16 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center text-3xl shadow-inner">
-                {isLocal ? '📡' : '☁️'}
-              </div>
-              <div>
-                <h2 className="text-2xl font-black tracking-tight uppercase">
-                  {isLocal ? 'Local Workspace' : 'Shared Workspace'}
-                </h2>
-                <p className="text-blue-200 text-[10px] font-black uppercase tracking-[0.2em]">
-                  {isLocal ? 'Database restricted to this device' : 'Fully synced with company Google Account'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <button 
-                type="button"
-                onClick={onOpenFile}
-                className="px-8 py-3 bg-white text-indigo-900 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-50 transition-all shadow-xl shadow-blue-900/20"
-              >
-                Refresh Cloud Data
-              </button>
-              <button 
-                type="button"
-                onClick={onReconnect}
-                className="px-8 py-3 bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-500 transition-all border border-blue-400/30"
-              >
-                Reconnect Google Account
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Firebase Spark Free Cloud & Usage Monitor */}
+      {quotaStats && onQuotaStatsChange && onSignInGoogle && onSignOutGoogle && onRefreshFromCloud && onPushLocalToCloud && (
+        <FirebaseCloudMonitor
+          firebaseUser={firebaseUser}
+          authReady={authReady}
+          isSyncing={isCloudSyncing}
+          isAdmin={isAdmin}
+          quotaStats={quotaStats}
+          onQuotaStatsChange={onQuotaStatsChange}
+          onSignInGoogle={onSignInGoogle}
+          onSignOutGoogle={onSignOutGoogle}
+          onRefreshFromCloud={onRefreshFromCloud}
+          onPushLocalToCloud={onPushLocalToCloud}
+          collectionCounts={collectionCounts}
+        />
+      )}
 
       {/* Manual Data Control - Essential for Standalone Desktop */}
       <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm space-y-6">

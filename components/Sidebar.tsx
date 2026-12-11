@@ -24,6 +24,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setView, isOpen, toggle,
     { id: ViewType.EXPENSES, label: 'Expense Tracker', icon: '💸', roles: ['admin', 'employee'] },
     { id: ViewType.AUDIT_LOG, label: 'Stock Audit', icon: '🔍', roles: ['admin'] },
     { id: ViewType.AMAZON_SELLER, label: 'Amazon Seller', icon: '📦', roles: ['admin', 'employee'] },
+    { id: ViewType.GST_ANALYTICS, label: 'GST Analytics', icon: '📈', roles: ['admin', 'employee'] },
     { id: ViewType.USER_MANAGEMENT, label: 'Staff Accounts', icon: '👤', roles: ['admin'] },
     { id: ViewType.SETTINGS, label: 'Configurations', icon: '⚙️', roles: ['admin', 'employee'] },
   ];
@@ -39,7 +40,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setView, isOpen, toggle,
         </button>
       </div>
 
-      <nav className="flex-1 mt-6 px-3 space-y-2 whitespace-nowrap overflow-hidden">
+      <nav className="flex-1 mt-6 px-3 space-y-2 whitespace-nowrap overflow-y-auto overflow-x-hidden custom-scrollbar">
         {filteredMenu.map((item) => (
           <button
             key={item.id}

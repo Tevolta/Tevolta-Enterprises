@@ -5,15 +5,13 @@ import Logo from './Logo';
 
 interface LoginPageProps {
   onLogin: (user: User) => void;
-  onConnectCloud: (token: string) => Promise<boolean>;
+  onConnectCloud: () => Promise<boolean>;
   users: User[];
-  googleClientId: string;
-  scopes: string;
 }
 
 type LoginStep = 'MODE_SELECT' | 'SYNCING' | 'CREDENTIALS';
 
-const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onConnectCloud, users, googleClientId, scopes }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onConnectCloud, users }) => {
   const [step, setStep] = useState<LoginStep>('MODE_SELECT');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -25,38 +23,24 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onConnectCloud, users, g
     if (mode === 'local') {
       setIsLocalMode(true);
       sessionStorage.setItem('tevolta_local_mode', 'true');
-      sessionStorage.removeItem('gdrive_token');
       setStep('CREDENTIALS');
     } else {
       setIsLocalMode(false);
-      handleGoogleAuth();
+      handleFirebaseGoogleAuth();
     }
   };
 
-  const handleGoogleAuth = () => {
+  const handleFirebaseGoogleAuth = async () => {
     try {
-      // @ts-ignore
-      const client = google.accounts.oauth2.initTokenClient({
-        client_id: googleClientId, 
-        scope: scopes,
-        callback: async (response: any) => {
-          if (response.access_token) {
-            setStep('SYNCING');
-            const success = await onConnectCloud(response.access_token);
-            if (success) {
-              setStep('CREDENTIALS');
-            } else {
-              setStep('MODE_SELECT');
-              setError('Cloud synchronization failed. Please try again or check internet.');
-            }
-          } else {
-            setError('Google connection failed. Access token not received.');
-          }
-        },
-      });
-      client.requestAccessToken({ prompt: 'consent' });
-    } catch (e) { 
-      setError('Google Identity Service failed to load.');
+      setStep('SYNCING');
+      const success = await onConnectCloud();
+      if (!success) {
+        setStep('MODE_SELECT');
+        setError('Firebase Google sign-in failed or was cancelled. Please try again.');
+      }
+    } catch (e: any) {
+      setStep('MODE_SELECT');
+      setError(e?.message || 'Unable to connect to Firebase Cloud.');
     }
   };
 
@@ -107,23 +91,27 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onConnectCloud, users, g
             <div className="grid grid-cols-1 gap-4">
               <button 
                 onClick={() => handleModeSelect('cloud')}
-                className="group relative p-8 bg-blue-50 border-2 border-blue-100 rounded-[2.5rem] text-left hover:border-blue-600 transition-all shadow-sm hover:shadow-xl hover:shadow-blue-500/10"
+                className="group relative p-8 bg-blue-50 border-2 border-blue-200 rounded-[2.5rem] text-left hover:border-blue-600 transition-all shadow-sm hover:shadow-xl hover:shadow-blue-500/10"
               >
                 <div className="flex justify-between items-start mb-4">
                   <div className="w-12 h-12 bg-blue-600 text-white rounded-2xl flex items-center justify-center text-2xl shadow-lg">☁️</div>
-                  <span className="text-[8px] font-black text-blue-600 bg-white px-3 py-1 rounded-full border border-blue-100 uppercase tracking-widest">Recommended</span>
+                  <span className="text-[8px] font-black text-blue-700 bg-white px-3 py-1 rounded-full border border-blue-200 uppercase tracking-widest">Centralized DB · Recommended</span>
                 </div>
-                <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Enterprise Cloud Sync</h3>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-2">Connect Google Account to fetch real-time stock & user data.</p>
+                <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Sign In with Google (Firebase)</h3>
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-2">Insert &amp; retrieve all GST months, orders, inventory &amp; customers from centralized Firestore.</p>
               </button>
 
               <button 
                 onClick={() => handleModeSelect('local')}
-                className="group p-8 bg-slate-50 border-2 border-slate-100 rounded-[2.5rem] text-left hover:border-slate-400 transition-all"
+                className="group p-6 bg-slate-50 border border-slate-200 rounded-[2rem] text-left hover:border-slate-400 transition-all"
               >
-                <div className="w-12 h-12 bg-white border border-slate-200 text-slate-400 rounded-2xl flex items-center justify-center text-2xl mb-4">📡</div>
-                <h3 className="text-lg font-black text-slate-700 uppercase tracking-tight">Offline Local Workspace</h3>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-2">Continue with cached data on this device only.</p>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-600 uppercase tracking-tight">Offline Local Fallback (This Browser Only)</h3>
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">No centralized database sync — stored only in this browser.</p>
+                  </div>
+                  <span className="text-xl">📡</span>
+                </div>
               </button>
             </div>
 
@@ -143,8 +131,8 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onConnectCloud, users, g
               <div className="absolute inset-0 flex items-center justify-center text-3xl">☁️</div>
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-800 uppercase tracking-tight">Accessing Cloud Drive</h2>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mt-4 animate-pulse">Downloading Secure Database...</p>
+              <h2 className="text-xl font-black text-slate-800 uppercase tracking-tight">Connecting Firebase Cloud</h2>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] mt-4">Syncing Firestore Spark Database...</p>
             </div>
           </div>
         )}

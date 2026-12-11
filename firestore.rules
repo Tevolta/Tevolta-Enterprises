@@ -1,0 +1,665 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Reusable Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        ('email' in request.auth.token && request.auth.token.email.lower() == 'ganesh.nettem@tevolta.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    // Validation Blueprints
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.email, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'role', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'role', 'enabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.displayName, 120)
+        && data.role in ['employee', 'admin']
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isStr(data.email, 200)
+        && (!('phone' in data) || isStr(data.phone, 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceConfig(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'gstin', 'invoiceSequence', 'lowStockThreshold', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'address', 'gstin', 'phone', 'email', 'tagline',
+          'stateCode', 'invoiceSequence', 'lowStockThreshold', 'bankName',
+          'bankIfsc', 'bankAccountNo', 'bankAccountHolder', 'supplierMappings',
+          'wattMappings', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.name, 160)
+        && (!('address' in data) || isStr(data.address, 400))
+        && isStr(data.gstin, 32)
+        && (!('phone' in data) || isStr(data.phone, 40))
+        && (!('email' in data) || isStr(data.email, 160))
+        && (!('tagline' in data) || isStr(data.tagline, 200))
+        && (!('stateCode' in data) || isStr(data.stateCode, 10))
+        && isNum(data.invoiceSequence)
+        && isNum(data.lowStockThreshold)
+        && (!('bankName' in data) || isStr(data.bankName, 120))
+        && (!('bankIfsc' in data) || isStr(data.bankIfsc, 32))
+        && (!('bankAccountNo' in data) || isStr(data.bankAccountNo, 40))
+        && (!('bankAccountHolder' in data) || isStr(data.bankAccountHolder, 120))
+        && (!('supplierMappings' in data) || (data.supplierMappings is list && data.supplierMappings.size() <= 200 && (data.supplierMappings.size() == 0 || data.supplierMappings[0] is map)))
+        && (!('wattMappings' in data) || (data.wattMappings is list && data.wattMappings.size() <= 200 && (data.wattMappings.size() == 0 || data.wattMappings[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['ownerId', 'skuId', 'name', 'category', 'price', 'costPrice', 'stock', 'gstRate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'skuId', 'name', 'category', 'price', 'costPrice',
+          'stock', 'description', 'gstRate', 'hsnCode', 'watts', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.skuId, 80)
+        && isNonEmptyStr(data.name, 200)
+        && isStr(data.category, 80)
+        && isNum(data.price)
+        && isNum(data.costPrice)
+        && isNum(data.stock)
+        && (!('description' in data) || isStr(data.description, 500))
+        && isNum(data.gstRate)
+        && (!('hsnCode' in data) || isStr(data.hsnCode, 24))
+        && (!('watts' in data) || isStr(data.watts, 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['ownerId', 'orderKey', 'serialNumber', 'customerName', 'date', 'items', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'orderKey', 'serialNumber', 'customerName', 'customerEmail',
+          'customerPhone', 'customerAddress', 'customerGstin', 'customerState',
+          'date', 'items', 'subtotal', 'cgst', 'sgst', 'igst', 'totalTax',
+          'totalAmount', 'status', 'notes', 'natureOfSale', 'platform',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.orderKey, 80)
+        && isStr(data.serialNumber, 64)
+        && isNonEmptyStr(data.customerName, 160)
+        && (!('customerEmail' in data) || isStr(data.customerEmail, 160))
+        && (!('customerPhone' in data) || isStr(data.customerPhone, 40))
+        && (!('customerAddress' in data) || isStr(data.customerAddress, 400))
+        && (!('customerGstin' in data) || isStr(data.customerGstin, 32))
+        && (!('customerState' in data) || isStr(data.customerState, 80))
+        && isStr(data.date, 40)
+        && data.items is list
+        && data.items.size() <= 100
+        && (data.items.size() == 0 || data.items[0] is map)
+        && (!('subtotal' in data) || isNum(data.subtotal))
+        && (!('cgst' in data) || isNum(data.cgst))
+        && (!('sgst' in data) || isNum(data.sgst))
+        && (!('igst' in data) || isNum(data.igst))
+        && (!('totalTax' in data) || isNum(data.totalTax))
+        && isNum(data.totalAmount)
+        && data.status in ['Pending', 'Completed', 'Cancelled', 'Shipped']
+        && (!('notes' in data) || isStr(data.notes, 500))
+        && (!('natureOfSale' in data) || data.natureOfSale in ['In-house', 'Online'])
+        && (!('platform' in data) || isStr(data.platform, 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGstRecord(data) {
+      return data.keys().hasAll([
+          'ownerId', 'recordKey', 'segment', 'transactionType', 'quantity',
+          'productLabel', 'shipToState', 'invoiceAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'recordKey', 'segment', 'sellerGstin', 'invoiceNumber',
+          'invoiceDate', 'orderDate', 'shipmentDate', 'dateKey', 'monthKey',
+          'transactionType', 'orderId', 'shipmentId', 'shipmentItemId',
+          'quantity', 'itemDescription', 'productLabel', 'asin', 'hsnSac', 'sku',
+          'shipToCity', 'shipToState', 'shipToPostalCode', 'invoiceAmount',
+          'taxExclusiveGross', 'totalTaxAmount', 'cgstTax', 'sgstTax',
+          'igstTax', 'utgstTax', 'warehouseId', 'fulfillmentChannel',
+          'paymentMethodCode', 'billToCity', 'billToState', 'billToPostalCode',
+          'customerBillToGstid', 'customerShipToGstid', 'buyerName',
+          'creditNoteNo', 'creditNoteDate', 'sourceFileName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.recordKey, 240)
+        && data.segment in ['B2B', 'B2C']
+        && (!('sellerGstin' in data) || isStr(data.sellerGstin, 32))
+        && (!('invoiceNumber' in data) || isStr(data.invoiceNumber, 80))
+        && (!('invoiceDate' in data) || isStr(data.invoiceDate, 40))
+        && (!('orderDate' in data) || isStr(data.orderDate, 40))
+        && (!('shipmentDate' in data) || isStr(data.shipmentDate, 40))
+        && (!('dateKey' in data) || isStr(data.dateKey, 20))
+        && (!('monthKey' in data) || isStr(data.monthKey, 10))
+        && data.transactionType in ['Shipment', 'Refund', 'Cancel', 'FreeReplacement']
+        && (!('orderId' in data) || isStr(data.orderId, 80))
+        && (!('shipmentId' in data) || isStr(data.shipmentId, 80))
+        && (!('shipmentItemId' in data) || isStr(data.shipmentItemId, 80))
+        && isNum(data.quantity)
+        && (!('itemDescription' in data) || isStr(data.itemDescription, 500))
+        && isStr(data.productLabel, 160)
+        && (!('asin' in data) || isStr(data.asin, 40))
+        && (!('hsnSac' in data) || isStr(data.hsnSac, 24))
+        && (!('sku' in data) || isStr(data.sku, 80))
+        && (!('shipToCity' in data) || isStr(data.shipToCity, 100))
+        && isStr(data.shipToState, 100)
+        && (!('shipToPostalCode' in data) || isStr(data.shipToPostalCode, 24))
+        && isNum(data.invoiceAmount)
+        && (!('taxExclusiveGross' in data) || isNum(data.taxExclusiveGross))
+        && (!('totalTaxAmount' in data) || isNum(data.totalTaxAmount))
+        && (!('cgstTax' in data) || isNum(data.cgstTax))
+        && (!('sgstTax' in data) || isNum(data.sgstTax))
+        && (!('igstTax' in data) || isNum(data.igstTax))
+        && (!('utgstTax' in data) || isNum(data.utgstTax))
+        && (!('warehouseId' in data) || isStr(data.warehouseId, 40))
+        && (!('fulfillmentChannel' in data) || isStr(data.fulfillmentChannel, 40))
+        && (!('paymentMethodCode' in data) || isStr(data.paymentMethodCode, 40))
+        && (!('billToCity' in data) || isStr(data.billToCity, 100))
+        && (!('billToState' in data) || isStr(data.billToState, 100))
+        && (!('billToPostalCode' in data) || isStr(data.billToPostalCode, 24))
+        && (!('customerBillToGstid' in data) || isStr(data.customerBillToGstid, 32))
+        && (!('customerShipToGstid' in data) || isStr(data.customerShipToGstid, 32))
+        && (!('buyerName' in data) || isStr(data.buyerName, 200))
+        && (!('creditNoteNo' in data) || isStr(data.creditNoteNo, 80))
+        && (!('creditNoteDate' in data) || isStr(data.creditNoteDate, 40))
+        && (!('sourceFileName' in data) || isStr(data.sourceFileName, 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.keys().hasAll(['ownerId', 'poKey', 'supplierName', 'natureOfPurchase', 'date', 'items', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'poKey', 'supplierName', 'country', 'natureOfPurchase',
+          'invoiceRef', 'date', 'items', 'currency', 'exchangeRate', 'extraFee',
+          'extraFeeRemarks', 'depositAmount', 'remainingBalance',
+          'totalForeignAmount', 'investmentInr', 'totalQuantity', 'status',
+          'isPendingReview', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isNonEmptyStr(data.poKey, 80)
+        && isStr(data.supplierName, 160)
+        && (!('country' in data) || isStr(data.country, 80))
+        && data.natureOfPurchase in ['Stock', 'Other']
+        && (!('invoiceRef' in data) || isStr(data.invoiceRef, 80))
+        && isStr(data.date, 40)
+        && data.items is list
+        && data.items.size() <= 100
+        && (data.items.size() == 0 || data.items[0] is map)
+        && (!('currency' in data) || data.currency in ['USD', 'CNY', 'INR'])
+        && (!('exchangeRate' in data) || isNum(data.exchangeRate))
+        && (!('extraFee' in data) || isNum(data.extraFee))
+        && (!('extraFeeRemarks' in data) || isStr(data.extraFeeRemarks, 200))
+        && (!('depositAmount' in data) || isNum(data.depositAmount))
+        && (!('remainingBalance' in data) || isNum(data.remainingBalance))
+        && (!('totalForeignAmount' in data) || isNum(data.totalForeignAmount))
+        && (!('investmentInr' in data) || isNum(data.investmentInr))
+        && (!('totalQuantity' in data) || isNum(data.totalQuantity))
+        && data.status in ['Draft', 'Logged', 'Confirmed']
+        && (!('isPendingReview' in data) || data.isPendingReview is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'category', 'amount', 'staffName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'category', 'amount', 'description', 'staffName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isStr(data.date, 40)
+        && isStr(data.category, 80)
+        && isNum(data.amount)
+        && (!('description' in data) || isStr(data.description, 400))
+        && isStr(data.staffName, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockLog(data) {
+      return data.keys().hasAll(['ownerId', 'productId', 'productName', 'change', 'type', 'timestamp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'productId', 'productName', 'change', 'type', 'timestamp', 'referenceId', 'staffName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isStr(data.productId, 80)
+        && isStr(data.productName, 200)
+        && isNum(data.change)
+        && data.type in ['Purchase', 'Sale', 'Manual Adjustment', 'Rollback']
+        && isStr(data.timestamp, 40)
+        && (!('referenceId' in data) || isStr(data.referenceId, 120))
+        && (!('staffName' in data) || isStr(data.staffName, 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAmazonInventory(data) {
+      return data.keys().hasAll(['ownerId', 'productId', 'productName', 'fbaStock', 'lastSync', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'productId', 'productName', 'fbaStock', 'lastSync', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isStr(data.productId, 80)
+        && isStr(data.productName, 200)
+        && isNum(data.fbaStock)
+        && isStr(data.lastSync, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAmazonShipment(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'productId', 'productName', 'quantity', 'status', 'referenceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'productId', 'productName', 'quantity', 'status', 'referenceId', 'staffName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isStr(data.date, 40)
+        && isStr(data.productId, 80)
+        && isStr(data.productName, 200)
+        && isNum(data.quantity)
+        && data.status in ['Pending', 'In Transit', 'Received', 'Cancelled']
+        && isStr(data.referenceId, 120)
+        && (!('staffName' in data) || isStr(data.staffName, 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAmazonSale(data) {
+      return data.keys().hasAll(['ownerId', 'date', 'productId', 'productName', 'quantity', 'sellingPrice', 'profit', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'productId', 'productName', 'quantity', 'sellingPrice',
+          'costPrice', 'gstRate', 'gstAmount', 'fbaFee', 'profit', 'settlementId',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.date, 40)
+        && isStr(data.productId, 80)
+        && isStr(data.productName, 200)
+        && isNum(data.quantity)
+        && isNum(data.sellingPrice)
+        && (!('costPrice' in data) || isNum(data.costPrice))
+        && (!('gstRate' in data) || isNum(data.gstRate))
+        && (!('gstAmount' in data) || isNum(data.gstAmount))
+        && (!('fbaFee' in data) || isNum(data.fbaFee))
+        && isNum(data.profit)
+        && (!('settlementId' in data) || isStr(data.settlementId, 120))
+        && data.status in ['Sold', 'Settled', 'Refunded']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection Probe
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Admin Registry
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminUser(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Users & Isolated PII Subcollection
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'employee' || isAdmin());
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && isOwner(userId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // Workspace Config & SKU Mappings
+    match /workspace_state/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(docId)
+        && isValidWorkspaceConfig(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(docId)
+        && isValidWorkspaceConfig(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'address', 'gstin', 'phone', 'email', 'tagline', 'stateCode',
+            'invoiceSequence', 'lowStockThreshold', 'bankName', 'bankIfsc',
+            'bankAccountNo', 'bankAccountHolder', 'supplierMappings', 'wattMappings', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // Inventory Products
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'costPrice', 'price', 'name', 'category', 'description', 'gstRate', 'hsnCode', 'watts', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(productId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Sales Orders & Bills
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && !(existing().status in ['Completed', 'Cancelled'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(orderId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // GST B2B & B2C CSV Analytics Records
+    match /gst_records/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(recordId)
+        && isValidGstRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(recordId)
+        && isValidGstRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['productLabel', 'sourceFileName', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(recordId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Supplier Purchase Orders
+    match /purchase_orders/{poId} {
+      allow get: if isSignedIn() && isValidId(poId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'Confirmed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isPendingReview', 'items', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(poId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Expenses
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'category', 'description', 'date', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(expenseId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Stock Audit Logs
+    match /stock_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidStockLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(logId)
+        && isValidStockLog(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified() && isValidId(logId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Amazon FBA Inventory
+    match /amazon_inventory/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(productId)
+        && isValidAmazonInventory(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(productId)
+        && isValidAmazonInventory(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['fbaStock', 'lastSync', 'productName', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(productId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Amazon FBA Shipments
+    match /amazon_shipments/{shipmentId} {
+      allow get: if isSignedIn() && isValidId(shipmentId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(shipmentId)
+        && isValidAmazonShipment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(shipmentId)
+        && isValidAmazonShipment(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && !(existing().status in ['Received', 'Cancelled'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(shipmentId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Amazon FBA Sales
+    match /amazon_sales/{saleId} {
+      allow get: if isSignedIn() && isValidId(saleId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(saleId)
+        && isValidAmazonSale(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(saleId)
+        && isValidAmazonSale(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'Refunded'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'settlementId', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(saleId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+  }
+}

@@ -137,7 +137,8 @@ export enum ViewType {
   USER_MANAGEMENT = 'users',
   SETTINGS = 'settings',
   INVOICE = 'invoice',
-  AMAZON_SELLER = 'amazon_seller'
+  AMAZON_SELLER = 'amazon_seller',
+  GST_ANALYTICS = 'gst_analytics'
 }
 
 export interface Expense {
@@ -213,4 +214,51 @@ export interface AmazonInventory {
   productName: string;
   fbaStock: number;
   lastSync: string;
+}
+
+export type GstCustomerSegment = 'B2B' | 'B2C';
+export type MtrTransactionType = 'Shipment' | 'Refund' | 'Cancel' | 'FreeReplacement';
+
+export interface GstMtrRecord {
+  id: string;
+  segment: GstCustomerSegment;
+  sellerGstin: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  orderDate: string;
+  shipmentDate: string;
+  dateKey: string;
+  monthKey: string;
+  transactionType: MtrTransactionType;
+  orderId: string;
+  shipmentId: string;
+  shipmentItemId: string;
+  quantity: number;
+  itemDescription: string;
+  productLabel: string;
+  asin: string;
+  hsnSac: string;
+  sku: string;
+  shipToCity: string;
+  shipToState: string;
+  shipToPostalCode: string;
+  invoiceAmount: number;
+  taxExclusiveGross: number;
+  totalTaxAmount: number;
+  cgstTax: number;
+  sgstTax: number;
+  igstTax: number;
+  utgstTax: number;
+  warehouseId: string;
+  fulfillmentChannel: string;
+  paymentMethodCode: string;
+  billToCity?: string;
+  billToState?: string;
+  billToPostalCode?: string;
+  customerBillToGstid?: string;
+  customerShipToGstid?: string;
+  buyerName?: string;
+  creditNoteNo?: string;
+  creditNoteDate?: string;
+  sourceFileName?: string;
 }
